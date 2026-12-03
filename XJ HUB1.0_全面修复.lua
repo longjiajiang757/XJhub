@@ -2504,6 +2504,7 @@ local function clearPhysicalFly()
 			PlayerRuntime[key] = nil
 		end
 	end
+end
 
 local function clearWarpFly()
 	if PlayerRuntime.flyConn then
