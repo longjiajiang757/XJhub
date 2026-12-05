@@ -1243,12 +1243,24 @@ end
 
 local function teleportTo(pos)
 	-- [照抄圣奥里] 直接 CFrame，不 PivotTo、不通知服务端
-	-- FireServer("charPivotTo") 会被服务端校验，异常时踢人
 	if not pos then return end
 	local char = LocalPlayer.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	if not root then return end
+	-- [防冲突] 飞行开着时，先关飞行再传送，传完自动恢复
+	-- 飞行循环每帧基于当前位置累加 delta，传送后位置突变会让下一帧计算错乱
+	local wasFlying = false
+	if PlayerConfig and PlayerConfig.flyEnabled then
+		wasFlying = true
+		PlayerConfig.flyEnabled = false
+	end
 	root.CFrame = CFrame.new(pos + Vector3.new(0, 3, 0))
+	if wasFlying then
+		-- 下一帧恢复飞行（此时飞行循环已跳过一帧，位置已同步）
+		task.defer(function()
+			PlayerConfig.flyEnabled = true
+		end)
+	end
 end
 
 local function startAutoMoneyLoop()
