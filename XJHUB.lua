@@ -2893,35 +2893,95 @@ cbf80cdfb1 = function()
     ff0f7fd6e0.__XJHUBWIN = f0bffbc3;
     pcall(function()
         local f9main = f0bffbc3.UIElements and f0bffbc3.UIElements.Main;
-        if not f9main then
-            return
-        end;
+        -- 主框架 AnchorPoint 已是 (0.5,0.5) + Position 居中，
+        -- 所以只要把尺寸控制在视口内，窗口就自然居中且不会跑出屏幕。
         local function f9fit()
             local cam = workspace.CurrentCamera;
             local vp = cam and cam.ViewportSize or Vector2.new(1280, 720);
             if not vp or vp.X < 1 or vp.Y < 1 then
                 return
             end;
-            local pad = f9touch and 8 or 40;
-            local w = math.floor(math.clamp(vp.X - pad * 2, 280, 1600));
-            local h = math.floor(math.clamp(vp.Y - pad * 2, 220, 1000));
-            pcall(function() f0bffbc3:SetSize(UDim2.fromOffset(w, h)) end);
-            local ap = f9main.AbsolutePosition;
-            local asz = f9main.AbsoluteSize;
-            if asz.X > 0 and asz.Y > 0 then
-                local nx = math.clamp(ap.X, 0, math.max(0, vp.X - asz.X));
-                local ny = math.clamp(ap.Y, 0, math.max(0, vp.Y - asz.Y));
-                if math.abs(nx - ap.X) > 1 or math.abs(ny - ap.Y) > 1 then
-                    pcall(function() f9main.Position = UDim2.fromOffset(nx, ny) end)
-                end
+            local pad = f9touch and 12 or 40;
+            local w = math.floor(math.clamp(vp.X - pad * 2, 260, 1500));
+            local h = math.floor(math.clamp(vp.Y - pad * 2, 200, 950));
+            local sz = UDim2.fromOffset(w, h);
+            -- 直接写尺寸，绕开 SetSize 的 Tween（窗口刚建好时 Tween 可能被丢掉）
+            pcall(function() f0bffbc3.Size = sz end);
+            local m = f9main or (f0bffbc3.UIElements and f0bffbc3.UIElements.Main);
+            if m then
+                f9main = m;
+                pcall(function() m.Size = sz end);
+                pcall(function()
+                    m.Position = UDim2.new(0.5, 0, 0.5, 0);
+                    m.AnchorPoint = Vector2.new(0.5, 0.5)
+                end)
             end
         end;
         f9fit();
+        -- WindUI 的 ScreenGui 默认 DisplayOrder=-99999，手机上会被游戏 UI 盖住，
+        -- 这里提到最顶层，并把编辑器用的 FreecamGui 之外的东西压下去。
+        task.spawn(function()
+            for f9i = 1, 6 do
+                task.wait(0.12);
+                pcall(f9fit)
+            end
+        end);
+        local function f9raise()
+            local found = nil;
+            pcall(function()
+                found = aa7a2fcecd.ScreenGui
+            end);
+            if not found then
+                pcall(function()
+                    found = aa7a2fcecd.WindUI and aa7a2fcecd.WindUI.ScreenGui
+                end)
+            end;
+            if not found then
+                local parents = {game:GetService("CoreGui")};
+                pcall(function()
+                    if type(gethui) == "function" then
+                        table.insert(parents, gethui())
+                    end
+                end);
+                table.insert(parents, e0fabd6db:FindFirstChild("PlayerGui"));
+                for _, p in ipairs(parents) do
+                    if p then
+                        local ok, kids = pcall(function() return p:GetChildren() end);
+                        if ok and kids then
+                            for _, obj in ipairs(kids) do
+                                if obj.Name == "WindUI" then
+                                    found = obj;
+                                    break
+                                end
+                            end
+                        end
+                    end;
+                    if found then
+                        break
+                    end
+                end
+            end;
+            if found then
+                pcall(function() found.DisplayOrder = 999999 end);
+                pcall(function() found.IgnoreGuiInset = true end);
+                pcall(function() found.Enabled = true end);
+                pcall(function() found.ScreenInsets = Enum.ScreenInsets.None end);
+                pcall(function() found.ResetOnSpawn = false end);
+                return true
+            end;
+            return false
+        end;
+        f9raise();
+        task.spawn(function()
+            for f9i = 1, 8 do
+                task.wait(0.2);
+                pcall(f9raise)
+            end
+        end);
         local cam = workspace.CurrentCamera;
         if cam then
             cam:GetPropertyChangedSignal("ViewportSize"):Connect(function() pcall(f9fit) end)
         end;
-        task.delay(1.5, function() pcall(f9fit) end)
     end);
     local f776aa96b4 = {};
     for d303c5, a28fc in ipairs(c392f2d3) do
