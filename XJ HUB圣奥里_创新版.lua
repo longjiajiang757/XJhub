@@ -1,116 +1,3 @@
--- ===================== 加载动画 =====================
--- 开屏动画：蓝紫渐变 + 进度环 + 文字
-do
-	local TweenService = game:GetService("TweenService")
-	local Players = game:GetService("Players")
-	local LP = Players.LocalPlayer
-	local PG = LP and LP:FindFirstChild("PlayerGui")
-	if PG then
-		local gui = Instance.new("ScreenGui")
-		gui.Name = "XJHUB_Loading"
-		gui.ResetOnSpawn = false
-		gui.IgnoreGuiInset = true
-		gui.DisplayOrder = 999999
-		gui.Parent = PG
-
-		-- 背景遮罩
-		local bg = Instance.new("Frame")
-		bg.Size = UDim2.fromScale(1, 1)
-		bg.BackgroundColor3 = Color3.fromRGB(15, 18, 35)
-		bg.BackgroundTransparency = 1
-		bg.BorderSizePixel = 0
-		bg.Parent = gui
-
-		-- 中央容器
-		local center = Instance.new("Frame")
-		center.AnchorPoint = Vector2.new(0.5, 0.5)
-		center.Position = UDim2.fromScale(0.5, 0.5)
-		center.Size = UDim2.fromOffset(240, 180)
-		center.BackgroundTransparency = 1
-		center.Parent = bg
-
-		-- 进度环
-		local ring = Instance.new("Frame")
-		ring.AnchorPoint = Vector2.new(0.5, 0.5)
-		ring.Position = UDim2.fromScale(0.5, 0.35)
-		ring.Size = UDim2.fromOffset(70, 70)
-		ring.BackgroundTransparency = 1
-		ring.Parent = center
-
-		local ringCorner = Instance.new("UICorner")
-		ringCorner.CornerRadius = UDim.new(1, 0)
-		ringCorner.Parent = ring
-
-		local ringStroke = Instance.new("UIStroke")
-		ringStroke.Thickness = 4
-		ringStroke.Color = Color3.fromRGB(60, 130, 240)
-		ringStroke.Transparency = 0.2
-		ringStroke.Parent = ring
-
-		local ringGradient = Instance.new("UIGradient")
-		ringGradient.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, Color3.fromRGB(60, 130, 240)),
-			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(140, 90, 240)),
-			ColorSequenceKeypoint.new(1, Color3.fromRGB(60, 200, 240)),
-		})
-		ringGradient.Parent = ringStroke
-
-		-- 标题
-		local title = Instance.new("TextLabel")
-		title.AnchorPoint = Vector2.new(0.5, 0.5)
-		title.Position = UDim2.fromScale(0.5, 0.72)
-		title.Size = UDim2.fromOffset(240, 32)
-		title.BackgroundTransparency = 1
-		title.Font = Enum.Font.GothamBold
-		title.TextSize = 22
-		title.TextColor3 = Color3.fromRGB(235, 240, 255)
-		title.Text = "XJHUB圣奥里"
-		title.Parent = center
-
-		local titleGrad = Instance.new("UIGradient")
-		titleGrad.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, Color3.fromRGB(90, 170, 255)),
-			ColorSequenceKeypoint.new(1, Color3.fromRGB(180, 120, 255)),
-		})
-		titleGrad.Parent = title
-
-		-- 副标题
-		local sub = Instance.new("TextLabel")
-		sub.AnchorPoint = Vector2.new(0.5, 0.5)
-		sub.Position = UDim2.fromScale(0.5, 0.88)
-		sub.Size = UDim2.fromOffset(240, 20)
-		sub.BackgroundTransparency = 1
-		sub.Font = Enum.Font.Gotham
-		sub.TextSize = 13
-		sub.TextColor3 = Color3.fromRGB(140, 150, 175)
-		sub.Text = "正在加载..."
-		sub.Parent = center
-
-		-- 淡入
-		TweenService:Create(bg, TweenInfo.new(0.3), { BackgroundTransparency = 0.05 }):Play()
-		TweenService:Create(ring, TweenInfo.new(0.3), {}):Play()
-
-		-- 旋转动画
-		local spinConn
-		spinConn = game:GetService("RunService").RenderStepped:Connect(function()
-			if not ring.Parent then
-				spinConn:Disconnect()
-				return
-			end
-			ringGradient.Rotation = (ringGradient.Rotation + 4) % 360
-			titleGrad.Rotation = (titleGrad.Rotation + 1.5) % 360
-		end)
-
-		-- 3 秒后淡出并销毁
-		task.delay(3, function()
-			TweenService:Create(bg, TweenInfo.new(0.5), { BackgroundTransparency = 1 }):Play()
-			task.wait(0.6)
-			if spinConn then spinConn:Disconnect() end
-			if gui then gui:Destroy() end
-		end)
-	end
-end
-
 print("[XJHUB] ===== 脚本启动 ===== " .. tostring(os.time()))
 -- XJHUB
 -- 作者: 秋明
@@ -5378,22 +5265,13 @@ function createMainWindow()
 		warn("[XJHUB] UI 构建出错: " .. tostring(e))
 	end
 end
-WindUI:Popup({
-	Title = "Menu",
-	Icon = "sparkles-fill",
-	Content = "欢迎使用 XJHUB\n作者: 秋明",
-	Buttons = {
-		{
-			Title = "打开脚本",
-			Variant = "Primary",
-			Callback = function()
-				local ok, e = pcall(createMainWindow)
-				if not ok then
-					warn("[XJHUB] 打开失败: " .. tostring(e))
-				end
-			end,
-		}
-	}
-})
+-- [修复] 直接打开窗口，不用 Popup（Popup 在 UI 初始化前调用会报 PopupBackground nil）
+task.spawn(function()
+	task.wait(0.2)
+	local ok, e = pcall(createMainWindow)
+	if not ok then
+		warn("[XJHUB] 打开失败: " .. tostring(e))
+	end
+end)
 
 -- [XJHUB] 已彻底移除原版末尾的卡密回传模块（卡密 / userId / jobId / 执行器名 / 服务器信息均不再外发）
