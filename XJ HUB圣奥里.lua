@@ -796,16 +796,16 @@ local CharacterModule
 local CoreModule
 local InventoryModule
 pcall(function()
-	local ps = LocalPlayer:WaitForChild("PlayerScripts", 6)
-	local framework = ps and ps:WaitForChild("Framework", 6)
+	local ps = LocalPlayer:WaitForChild("PlayerScripts", 15)
+	local framework = ps and ps:WaitForChild("Framework", 15)
 	if framework then
-		local ch = framework:WaitForChild("Character", 6)
+		local ch = framework:WaitForChild("Character", 15)
 		if ch then
 			CharacterModule = require(ch)
 			local inv = ch:FindFirstChild("Inventory")
 			if inv then InventoryModule = require(inv) end
 		end
-		local core = framework:WaitForChild("Core", 6)
+		local core = framework:WaitForChild("Core", 15)
 		if core then CoreModule = require(core) end
 	end
 end)
@@ -817,23 +817,15 @@ local function setupMainStateLoops()
 		local nowT = tick()
 		if nowT - stateAt >= 0.5 then
 			stateAt = nowT
-			-- [修复] CoreModule require 失败（游戏模块加载被新版 Roblox 拒绝）
-			-- 改用 getgc 扫描运行中的模块表并 rawset（同快速射击的做法）
-			if State.stamina or State.food then
-				pcall(function()
-					if type(getgc) == "function" then
-						for _, tbl in pairs(getgc(true)) do
-							if type(tbl) == "table" then
-								if State.stamina and rawget(tbl, "stamina") ~= nil then
-									rawset(tbl, "stamina", 100)
-								end
-								if State.food and rawget(tbl, "food") ~= nil then
-									rawset(tbl, "food", 100)
-								end
-							end
-						end
-					end
-				end)
+			-- [照抄 PYHUB] CoreModule 直写，不做 getgc 全量扫描
+			-- getgc(true) 每 0.5 秒扫一遍全部 GC 对象，手机必卡死崩溃
+			if CoreModule then
+				if State.stamina then
+					pcall(function() CoreModule.stamina = 100 end)
+				end
+				if State.food then
+					pcall(function() CoreModule.food = 100 end)
+				end
 			end
 		end
 		if State.infiniteAmmo then
