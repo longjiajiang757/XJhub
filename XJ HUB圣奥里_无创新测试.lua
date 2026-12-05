@@ -355,40 +355,6 @@ if type(WindUI) ~= "table" then
 end
 print("[XJHUB] UI 库就绪")
 
--- [关键修复] WindUI 主题字体 rbxassetid://12187365364 在部分版本上 FontFace 为 nil
--- 导致 Font.new 失败 → TextLabel 创建失败 → "index nil with 'Text'"
--- 方案：包装 Font.new 做兜底 + 尝试直接修正主题字体
-do
-	local okFont, FontLib = pcall(function() return Font end)
-	if okFont and type(FontLib) == "table" and type(FontLib.new) == "function" then
-		local rawFontNew = FontLib.new
-		FontLib.new = function(family, weight, style)
-			if weight == nil then weight = Enum.FontWeight.Regular end
-			local okN, res = pcall(rawFontNew, family, weight, style)
-			if okN and res then return res end
-			local ok2, res2 = pcall(rawFontNew, Enum.Font.SourceSans)
-			if ok2 and res2 then return res2 end
-			local ok3, res3 = pcall(rawFontNew, "rbxasset://fonts/families/SourceSansPro.json")
-			if ok3 and res3 then return res3 end
-			return nil
-		end
-		print("[XJHUB] Font.new 已加安全兜底")
-	end
-end
-
--- 尝试直接修正 WindUI 主题的字体字段
-pcall(function()
-	if type(WindUI) == "table" and type(WindUI.GetThemes) == "function" then
-		local themes = WindUI.GetThemes()
-		if themes then
-			for name, t in pairs(themes) do
-				if type(t) == "table" and t.Font ~= nil then
-					t.Font = "rbxasset://fonts/families/SourceSansPro.json"
-				end
-			end
-		end
-	end
-end)
 
 -- ==================================================================
 -- FPS 自适应降级（照抄圣奥里）
