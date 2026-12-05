@@ -72,17 +72,6 @@ if not PlayerEvent or not PlayerFunc then
         print("[XJHUB] Remote 已就绪（延迟加载）")
     end)
 end
-local function SafeCall(fn, ...)
-	local args = {
-		...
-	}
-	local ok, result = pcall(function()
-		return fn(unpack(args))
-	end)
-	if ok then
-		return result
-	end
-end
 -- XJHUB: 无 Drawing 的执行器用空对象占位，保证脚本整体继续运行
 local function safeDrawing(kind)
 	local okNew, obj = pcall(function()
@@ -136,6 +125,24 @@ local function IsAlive(player)
 	local _, humanoid = GetCharacter(player)
 	return humanoid ~= nil and humanoid.Health > 0
 end
+local function targetAllowed(player, onlyPolice, onlyCivilian)
+	if not player or player == LocalPlayer then
+		return false
+	end
+	if onlyPolice then
+		return player.Team and player.Team.Name == "Police"
+	end
+	if onlyCivilian then
+		return player.Team and player.Team.Name == "Civilian"
+	end
+	return true
+end
+local function inCombat(player, enabled)
+	if not enabled then
+		return true
+	end
+	return player:GetAttribute("CombatMode") == true or player:GetAttribute("Pursuit") == true
+end
 -- 职业判定（多源兜底）
 -- [防 native 崩溃] 只读 player.Team，不碰 GetAttribute / Character
 -- 原实现在光环高频调用下，玩家离开瞬间访问失效对象会 native 崩溃（pcall 拦不住）
@@ -169,22 +176,7 @@ end)
 
 
 -- 网络所有权判断（NPC 控制用）
-local function canNetworkOwn(part)
-	if not part then return false end
-	local ok, owner = pcall(function() return part:GetNetworkOwner() end)
-	if not ok then return true end
-	return owner == LocalPlayer or owner == nil
-end
 
-local function GetPlayerJob(player)
-	if not player then return "Civilian" end
-	if player.Team and player.Team.Name then return player.Team.Name end
-	for _, k in ipairs({ "Job", "JobName", "Team", "TeamName", "Occupation", "Role", "Faction", "Department" }) do
-		local v = player:GetAttribute(k)
-		if type(v) == "string" and v ~= "" then return v end
-	end
-	return "Civilian"
-end
 local function EquipWeapon()
 	local character, humanoid = GetCharacter(LocalPlayer)
 	if not character or not humanoid then
@@ -213,18 +205,35 @@ if not isfolder or not isfolder("WindUI") then
     pcall(function() makefolder("WindUI") end)
 end
 
-local WindUI = loadstring(game:HttpGet("https://github.com/Footagesus/WindUI/releases/latest/download/main.lua"))()
-
--- 备用：官方地址失败才走镜像
-if type(WindUI) ~= "table" then
-    local ok, code = pcall(function() return game:HttpGet("https://ghfast.top/https://github.com/Footagesus/WindUI/releases/latest/download/main.lua", true) end)
-    if ok and type(code) == "string" and #code > 20000 then
-        WindUI = loadstring(code)()
+-- [关键修复] 原来这行是顶层裸调用：
+--   local WindUI = loadstring(game:HttpGet("..."))()
+-- 网络抖动/拿到错误页/WindUI内部出错，任何一个都会直接炸掉整个脚本（什么都不开也闪退）
+-- 改成：pcall + 重试一次，失败给明确提示而不是闪退
+local WindUI
+local FLUENT_URLS = {
+    "https://github.com/Footagesus/WindUI/releases/latest/download/main.lua",
+    "https://ghfast.top/https://github.com/Footagesus/WindUI/releases/latest/download/main.lua",
+    "https://raw.githubusercontent.com/Footagesus/WindUI/main/dist/main.lua",
+}
+for _, url in ipairs(FLUENT_URLS) do
+    local okL, chunk = pcall(function()
+        local code = game:HttpGet(url, true)
+        if type(code) ~= "string" or #code < 20000 then return nil end
+        return loadstring(code)
+    end)
+    if okL and chunk then
+        local okR, res = pcall(chunk)
+        if okR and type(res) == "table" then
+            WindUI = res
+            print("[XJHUB] UI 库加载成功: " .. url)
+            break
+        end
     end
+    task.wait(0.3)
 end
 
 if type(WindUI) ~= "table" then
-    warn("[XJHUB] UI 库加载失败")
+    warn("[XJHUB] UI 库加载失败：3 个源都不通，请检查网络后重试")
     return
 end
 print("[XJHUB] UI 库就绪")
@@ -279,7 +288,6 @@ end)
 do -- [AD] 全量检测拦截监听（UI/功能创建之前执行）
 local AD_LP = game:GetService("Players").LocalPlayer
 local AD_RS = game:GetService("ReplicatedStorage")
-local AD_Run = game:GetService("RunService")
 
 local CAP = {
     hookfunction        = hookfunction,
@@ -373,14 +381,11 @@ local function matchAllow(str)
 end
 
 -- ============ 2. 出站 Remote 钩子 ============
-local playerEvent, playerFunc
-pcall(function()
-    local Remote = AD_RS:WaitForChild("Remote", 30)
-    if Remote then
-        playerEvent = Remote:WaitForChild("PlayerEvent", 30)
-        playerFunc  = Remote:WaitForChild("PlayerFunc", 30)
-    end
-end)
+-- [关键修复] 不再重复 WaitForChild("Remote", 30) 阻塞启动
+-- 第 56 行已用 5 秒拿到全局 PlayerEvent/PlayerFunc，这里直接复用
+-- 原 BCNK 代码此处 30+30+30 最多阻塞 90 秒，手机启动即闪退
+local playerEvent = PlayerEvent
+local playerFunc = PlayerFunc
 
 local _origFire, _origInvoke
 
@@ -795,21 +800,25 @@ local State = {
 local CharacterModule
 local CoreModule
 local InventoryModule
-pcall(function()
-	local ps = LocalPlayer:WaitForChild("PlayerScripts", 15)
-	local framework = ps and ps:WaitForChild("Framework", 15)
-	if framework then
-		local ch = framework:WaitForChild("Character", 15)
-		if ch then
-			CharacterModule = require(ch)
-			local inv = ch:FindFirstChild("Inventory")
-			if inv then InventoryModule = require(inv) end
+-- [关键修复] 移到 task.spawn 异步加载，不阻塞脚本启动
+-- 原代码同步 WaitForChild 15+15+15+15 = 最多 60 秒阻塞，手机启动即闪退
+task.spawn(function()
+	pcall(function()
+		local ps = LocalPlayer:WaitForChild("PlayerScripts", 15)
+		local framework = ps and ps:WaitForChild("Framework", 15)
+		if framework then
+			local ch = framework:WaitForChild("Character", 15)
+			if ch then
+				CharacterModule = require(ch)
+				local inv = ch:FindFirstChild("Inventory")
+				if inv then InventoryModule = require(inv) end
+			end
+			local core = framework:WaitForChild("Core", 15)
+			if core then CoreModule = require(core) end
 		end
-		local core = framework:WaitForChild("Core", 15)
-		if core then CoreModule = require(core) end
-	end
+	end)
+	print("[XJHUB] Framework: Character=" .. tostring(CharacterModule ~= nil) .. " Core=" .. tostring(CoreModule ~= nil))
 end)
-print("[XJHUB] Framework: Character=" .. tostring(CharacterModule ~= nil) .. " Core=" .. tostring(CoreModule ~= nil))
 local function setupMainStateLoops()
 	local stateAt = 0
 	RunService.Heartbeat:Connect(function()
@@ -1220,18 +1229,9 @@ local TP_POINTS = {
 -- [修复] 限制传送频率 + 拦截非法坐标
 -- 坐标出现 NaN/Inf 时 CFrame 会直接触发客户端 native 崩溃；
 -- 高频连发也会让服务端位移校验判定异常，表现为被踢/闪退。
-local lastTeleportAt = 0
 -- [防闪退] 前向声明：teleportTo 需要引用这些后面才定义的对象
 local PlayerConfig, PlayerRuntime, updatePlayerQuick
 local FlyCamouflage
-local function isValidTeleportPos(pos)
-	if typeof(pos) ~= "Vector3" then
-		return false
-	end
-	local limit = 1e6
-	return pos.X == pos.X and pos.Y == pos.Y and pos.Z == pos.Z
-		and math.abs(pos.X) < limit and math.abs(pos.Y) < limit and math.abs(pos.Z) < limit
-end
 
 local function teleportTo(pos)
 	-- [照抄圣奥里] 直接 CFrame，不 PivotTo、不通知服务端
@@ -1502,7 +1502,6 @@ local function startBusLoop()
 	end)
 end
 startBusLoop()
-local autoHackOriginal = {}
 local function setAutoHack(enabled)
 	State.autoHack = enabled
 	-- [修复] CharacterModule require 失败，改用 getgc 扫描运行中的表
@@ -1641,24 +1640,6 @@ local function safeJitter(base)
 		return 0
 	end
 	return (base or 0.03) * math.random()
-end
-local function shotVisible(targetPart)
-	if not SafeConfig.enabled or not SafeConfig.wallCheckShots then
-		return true
-	end
-	local camera = Workspace.CurrentCamera
-	if not camera or not targetPart then
-		return true
-	end
-	local params = RaycastParams.new()
-	params.FilterDescendantsInstances = {
-		LocalPlayer.Character,
-		camera
-	}
-	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.IgnoreWater = true
-	local hit = Workspace:Raycast(camera.CFrame.Position, targetPart.Position - camera.CFrame.Position, params)
-	return not hit or hit.Instance:IsDescendantOf(targetPart.Parent)
 end
 local RageBot = {
 	enabled = false,
@@ -2691,8 +2672,12 @@ local playerQuickPos = UDim2.new(0, 100, 0.5, - 25)
 local playerQuickRainbow
 local playerFlyToggle
 local PlayerControls = nil
+-- [修复] WaitForChild 无超时会无限阻塞；加 5 秒超时
 pcall(function()
-	PlayerControls = require(LocalPlayer.PlayerScripts:WaitForChild("PlayerModule")):GetControls()
+	local pm = LocalPlayer.PlayerScripts:WaitForChild("PlayerModule", 5)
+	if pm then
+		PlayerControls = require(pm):GetControls()
+	end
 end)
 -- NFxa 语义：滑动条直接写 Humanoid.WalkSpeed
 -- 开枪/受击时服务器会重置 WalkSpeed，需要用 Heartbeat 持续回写
@@ -2782,7 +2767,6 @@ function updatePlayerQuick()
 	playerQuickButton.Text = PlayerConfig.flyEnabled and "飞行: 开" or "飞行: 关"
 	playerQuickButton.TextColor3 = PlayerConfig.flyEnabled and Color3.fromRGB(0, 255, 0) or Color3.fromRGB(255, 0, 0)
 end
-local flyJumpAt = 0
 local function clearPhysicalFly()
 	if PlayerRuntime.flyConn then
 		PlayerRuntime.flyConn:Disconnect()
@@ -2932,15 +2916,6 @@ local function startWarpFly()
 	end)
 	updatePlayerQuick()
 end
-local function stopFlySafe()
-	pcall(function()
-		local _, hum = GetCharacter(LocalPlayer)
-		if hum then
-			hum.PlatformStand = false
-			hum.AutoRotate = true
-		end
-	end)
-end
 local function startPhysicalFly()
 	clearWarpFly()
 	clearPhysicalFly()
@@ -3068,72 +3043,6 @@ local function applyGamepassBypass(on)
 	end)
 end
 
-local function destroyPlayerQuick()
-	if playerQuickRainbow then
-		playerQuickRainbow:Disconnect()
-		playerQuickRainbow = nil
-	end
-	if playerQuickGui then
-		playerQuickGui:Destroy()
-		playerQuickGui = nil
-		playerQuickButton = nil
-	end
-end
-local function createPlayerQuick()
-	destroyPlayerQuick()
-	if not playerQuickShown then
-		return
-	end
-	playerQuickGui = Instance.new("ScreenGui")
-	playerQuickGui.Name = "PlayerFlyQuickSwitch"
-	playerQuickGui.ResetOnSpawn = false
-	playerQuickGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-	playerQuickGui.DisplayOrder = 10
-	playerQuickGui.Parent = UI_PARENT or resolveGuiParent()
-	playerQuickButton = Instance.new("TextButton")
-	playerQuickButton.Name = "PlayerFlyButton"
-	playerQuickButton.Size = UDim2.new(0, 80, 0, 35)
-	playerQuickButton.Position = playerQuickPos
-	playerQuickButton.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
-	playerQuickButton.BackgroundTransparency = 0.4
-	playerQuickButton.BorderSizePixel = 0
-	playerQuickButton.Font = Enum.Font.GothamSemibold
-	playerQuickButton.TextSize = 12
-	playerQuickButton.TextWrapped = true
-	playerQuickButton.Active = not playerQuickLocked
-	playerQuickButton.Draggable = not playerQuickLocked
-	playerQuickButton.Selectable = not playerQuickLocked
-	playerQuickButton.Parent = playerQuickGui
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0, 8)
-	corner.Parent = playerQuickButton
-	local stroke = Instance.new("UIStroke")
-	stroke.Name = "RainbowStroke"
-	stroke.Thickness = 1.5
-	stroke.Parent = playerQuickButton
-	local pqAcc = 0
-	-- [性能] 玩家按钮彩虹已移除
-	playerQuickRainbow = nil
-	pcall(function()
-		if stroke then stroke.Color = Color3.fromRGB(60, 60, 60) end
-	end)
-	updatePlayerQuick()
-	playerQuickButton.MouseButton1Click:Connect(function()
-		if PlayerConfig.flyEnabled then
-			stopPlayerFly()
-		else
-			startPlayerFly()
-		end
-		if playerFlyToggle and type(playerFlyToggle.SetState) == "function" then
-			playerFlyToggle:SetState(PlayerConfig.flyEnabled)
-		end
-	end)
-	playerQuickButton:GetPropertyChangedSignal("Position"):Connect(function()
-		if not playerQuickLocked then
-			playerQuickPos = playerQuickButton.Position
-		end
-	end)
-end
 local function restoreNoclip()
 	for part, old in pairs(PlayerRuntime.collisionCache) do
 		if part and part.Parent then
@@ -3243,117 +3152,6 @@ local VehicleFly = {
 	bg = nil,
 	conn = nil
 }
-local vehicleQuickGui
-local vehicleQuickButton
-local vehicleQuickShown = false
-local vehicleQuickLocked = false
-local vehicleQuickPos = UDim2.new(0, 10, 0.5, - 25)
-local vehicleQuickRainbow
-local function updateVehicleQuick()
-	if vehicleQuickButton then
-		vehicleQuickButton.Text = VehicleFly.active and "飞车: 开" or "飞车: 关"
-		vehicleQuickButton.TextColor3 = VehicleFly.active and Color3.fromRGB(0, 255, 0) or Color3.fromRGB(255, 0, 0)
-	end
-end
-local function stopVehicleFly()
-	VehicleFly.active = false
-	if VehicleFly.conn then
-		VehicleFly.conn:Disconnect();
-		VehicleFly.conn = nil
-	end
-	if VehicleFly.bv then
-		VehicleFly.bv:Destroy();
-		VehicleFly.bv = nil
-	end
-	if VehicleFly.bg then
-		VehicleFly.bg:Destroy();
-		VehicleFly.bg = nil
-	end
-	updateVehicleQuick()
-end
-local function startVehicleFly()
-	local _, _, root = GetCharacter(LocalPlayer)
-	if not root then
-		return
-	end
-	stopVehicleFly()
-	VehicleFly.active = true
-	VehicleFly.bv = Instance.new("BodyVelocity")
-	-- [修复] math.huge 会让物理引擎数值溢出；改用有限大值
-	VehicleFly.bv.MaxForce = Vector3.new(4e5, 4e5, 4e5)
-	VehicleFly.bv.Parent = root
-	VehicleFly.bg = Instance.new("BodyGyro")
-	VehicleFly.bg.MaxTorque = Vector3.new(4e5, 4e5, 4e5)
-	VehicleFly.bg.Parent = root
-	VehicleFly.conn = RunService.Heartbeat:Connect(function()
-		local cam = Workspace.CurrentCamera
-		if not (VehicleFly.active and cam and VehicleFly.bv and VehicleFly.bg) then
-			return
-		end
-		-- [防闪退] 载具被销毁/玩家下车后，BodyMover 挂在失效实例上，写它会 native 崩溃
-		if VehicleFly.bv.Parent == nil or VehicleFly.bg.Parent == nil then
-			pcall(function() stopVehicleFly() end)
-			return
-		end
-		pcall(function()
-			VehicleFly.bg.CFrame = cam.CFrame
-			VehicleFly.bv.Velocity = cam.CFrame.LookVector * VehicleFly.speed
-		end)
-	end)
-	updateVehicleQuick()
-end
-local function destroyVehicleQuick()
-	if vehicleQuickRainbow then
-		vehicleQuickRainbow:Disconnect();
-		vehicleQuickRainbow = nil
-	end
-	if vehicleQuickGui then
-		vehicleQuickGui:Destroy();
-		vehicleQuickGui = nil;
-		vehicleQuickButton = nil
-	end
-end
-local function createVehicleQuick()
-	destroyVehicleQuick()
-	if not vehicleQuickShown then
-		return
-	end
-	vehicleQuickGui = Instance.new("ScreenGui")
-	vehicleQuickGui.Name = "VehicleFlyQuickSwitch"
-	vehicleQuickGui.ResetOnSpawn = false
-	vehicleQuickGui.Parent = UI_PARENT or resolveGuiParent()
-	vehicleQuickButton = Instance.new("TextButton")
-	vehicleQuickButton.Size = UDim2.new(0, 80, 0, 35)
-	vehicleQuickButton.Position = vehicleQuickPos
-	vehicleQuickButton.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
-	vehicleQuickButton.BackgroundTransparency = 0.4
-	vehicleQuickButton.BorderSizePixel = 0
-	vehicleQuickButton.Font = Enum.Font.GothamSemibold
-	vehicleQuickButton.TextSize = 12
-	vehicleQuickButton.Parent = vehicleQuickGui
-	vehicleQuickButton.Active = not vehicleQuickLocked
-	vehicleQuickButton.Draggable = not vehicleQuickLocked
-	local c = Instance.new("UICorner", vehicleQuickButton);
-	c.CornerRadius = UDim.new(0, 8)
-	local s = Instance.new("UIStroke", vehicleQuickButton);
-	s.Thickness = 1.5
-	local vqAcc = 0
-	-- [性能] 载具按钮彩虹已移除
-	vehicleQuickRainbow = nil
-	updateVehicleQuick()
-	vehicleQuickButton.MouseButton1Click:Connect(function()
-		if VehicleFly.active then
-			stopVehicleFly()
-		else
-			startVehicleFly()
-		end
-	end)
-	vehicleQuickButton:GetPropertyChangedSignal("Position"):Connect(function()
-		if not vehicleQuickLocked then
-			vehicleQuickPos = vehicleQuickButton.Position
-		end
-	end)
-end
 -- [已移除] getSpeedLimitAtPos hook：speedLimitEnabled 永远为 false，纯多余且会破坏 Algorithms 模块
 -- 症状：Vehicle:390 invokeServerTraffic 'enterVehicle' failed: attempt to call a nil value
 function __buildUI()
