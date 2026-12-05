@@ -1242,19 +1242,13 @@ local function isValidTeleportPos(pos)
 end
 
 local function teleportTo(pos)
-	local character, _, root = GetCharacter(LocalPlayer)
-	if not character or not root or not pos then
-		return
-	end
-	local cf = CFrame.new(pos + Vector3.new(0, 3, 0))
-	character:PivotTo(cf)
-	pcall(function()
-		if PlayerEvent then
-			local id = ((character:GetAttribute("CharPivotToId") or 0) + 1) % 100
-			character:SetAttribute("CharPivotToId", id)
-			PlayerEvent:FireServer("charPivotTo", cf, character, id)
-		end
-	end)
+	-- [照抄圣奥里] 直接 CFrame，不 PivotTo、不通知服务端
+	-- FireServer("charPivotTo") 会被服务端校验，异常时踢人
+	if not pos then return end
+	local char = LocalPlayer.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if not root then return end
+	root.CFrame = CFrame.new(pos + Vector3.new(0, 3, 0))
 end
 
 local function startAutoMoneyLoop()
@@ -4909,40 +4903,33 @@ function __buildUI()
 
 	local TPTab = Section:Tab({
 		Title = "传送",
-		IconShape = "Square",
 		Icon = "map-pin"
 	})
 	local tpRecordedPos = nil
 
-	-- [照抄圣奥里] 用 Dropdown 承载全部地点，不逐个创建 Button
-	-- 原实现 103 个 Button 一次性创建，手机内存扛不住直接闪退
-	local function buildAllPoints()
-		local out = {}
-		-- 来自 TP_POINTS（47个分组地点）
-		for _, grp in ipairs(TP_POINTS) do
-			for _, pt in ipairs(grp.points) do
-				table.insert(out, { grp.group .. " · " .. pt[1], pt[2] })
-			end
+	-- [照抄圣奥里] Dropdown 选择 + Button 执行，控件最少
+	local ALL_POINTS = {}
+	for _, grp in ipairs(TP_POINTS) do
+		for _, pt in ipairs(grp.points) do
+			table.insert(ALL_POINTS, { grp.group .. " · " .. pt[1], pt[2] })
 		end
-		return out
 	end
-	local ALL_POINTS = buildAllPoints()
 	local pointNames = {}
 	for i, p in ipairs(ALL_POINTS) do pointNames[i] = p[1] end
 
-	local selectedPointName = pointNames[1] or "无"
+	local selectedPointName = pointNames[1]
 
 	local function doTeleport(name)
 		for _, p in ipairs(ALL_POINTS) do
 			if p[1] == name then
-				task.spawn(function() pcall(teleportTo, p[2]) end)
+				teleportTo(p[2])
 				return
 			end
 		end
 	end
 
 	TPTab:Dropdown({
-		Title = "选择地点（共 " .. #ALL_POINTS .. " 个）",
+		Title = "选择地点",
 		Values = pointNames,
 		Value = pointNames[1],
 		Callback = function(v) selectedPointName = v end
@@ -4952,17 +4939,17 @@ function __buildUI()
 		Callback = function() doTeleport(selectedPointName) end
 	})
 
-	-- 常用地点快捷按钮（只放 8 个，照抄圣奥里）
+	-- 8 个常用快捷
 	TPTab:Divider()
 	local QUICK_SPOTS = {
 		{ "监狱广场", "固定｜监狱广场" },
-		{ "海滩桥下消星点", "固定｜圣奥里海滩桥下(消星点)" },
-		{ "瀑布洞穴消星点", "固定｜瀑布洞穴(消星点)" },
 		{ "警察局", "队伍点｜警察局" },
 		{ "医院", "队伍点｜医院" },
 		{ "大银行", "银行｜大银行" },
-		{ "圣奥里服装店", "固定｜圣奥里服装店" },
+		{ "黑市", "固定｜黑市" },
 		{ "游戏厅", "固定｜游戏厅" },
+		{ "农场", "固定｜农场" },
+		{ "大桥", "固定｜大桥" },
 	}
 	for _, q in ipairs(QUICK_SPOTS) do
 		local qName, qTarget = q[1], q[2]
@@ -4976,16 +4963,15 @@ function __buildUI()
 	TPTab:Button({
 		Title = "记录当前位置",
 		Callback = function()
-			local _, _, root = GetCharacter(LocalPlayer)
+			local char = LocalPlayer.Character
+			local root = char and char:FindFirstChild("HumanoidRootPart")
 			if root then tpRecordedPos = root.Position end
 		end
 	})
 	TPTab:Button({
 		Title = "回到记录点",
 		Callback = function()
-			if tpRecordedPos then
-				task.spawn(function() pcall(teleportTo, tpRecordedPos) end)
-			end
+			if tpRecordedPos then teleportTo(tpRecordedPos) end
 		end
 	})
 	TPTab:Button({
@@ -4994,13 +4980,12 @@ function __buildUI()
 			local targets = {}
 			for _, p in ipairs(Players:GetPlayers()) do
 				if p ~= LocalPlayer then
-					local _, _, r = GetCharacter(p)
+					local r = p.Character and p.Character:FindFirstChild("HumanoidRootPart")
 					if r then table.insert(targets, r.Position) end
 				end
 			end
 			if #targets > 0 then
-				local t = targets[math.random(1, #targets)]
-				task.spawn(function() pcall(teleportTo, t) end)
+				teleportTo(targets[math.random(1, #targets)])
 			end
 		end
 	})
