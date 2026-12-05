@@ -639,59 +639,6 @@ end
 
 -- 第3层：飞行行为伪装（只改我们自己驱动的速度，不碰游戏函数）
 -- 目的：让位移曲线看起来像真实移动，而不是恒定机器人
-FlyCamouflage = {
-	enabled = true,
-	accel = 0,          -- 当前实际速度
-	target = 0,         -- 目标速度
-	jitterT = 0,
-	slowT = 0,
-	slowFactor = 1,
-	startT = 0,
-}
-
-function FlyCamouflage_Reset()
-	FlyCamouflage.accel = 0
-	FlyCamouflage.target = 0
-	FlyCamouflage.jitterT = 0
-	FlyCamouflage.slowT = 0
-	FlyCamouflage.slowFactor = 1
-	FlyCamouflage.startT = os.clock()
-end
-
--- 每帧调用，输入期望速度，返回应该实际使用的速度
-function FlyCamouflage_Compute(wantSpeed, dt)
-	if not FlyCamouflage.enabled then return wantSpeed end
-	FlyCamouflage.target = wantSpeed
-	local fc = FlyCamouflage
-
-	-- 1. 加速度渐变：约 0.2 秒追上目标（提速后不拖沓）
-	local accelRate = math.max(60, wantSpeed * 5)
-	if fc.accel < wantSpeed then
-		fc.accel = math.min(wantSpeed, fc.accel + accelRate * dt)
-	else
-		fc.accel = math.max(wantSpeed, fc.accel - accelRate * 2 * dt)
-	end
-
-	-- 2. 速度抖动：每 0.5~0.9 秒随机浮动 ±8%
-	fc.jitterT = fc.jitterT + dt
-	local jitter = 1.0
-	if fc.jitterT > (0.5 + math.random() * 0.4) then
-		fc.jitterT = 0
-		jitter = 0.92 + math.random() * 0.16
-	end
-
-	-- 3. 周期减速：每 2.5~5 秒出现一次 12% 的减速，缓慢恢复
-	fc.slowT = fc.slowT + dt
-	if fc.slowT > (2.5 + math.random() * 2.5) then
-		fc.slowT = 0
-		fc.slowFactor = 0.93
-	end
-	if fc.slowFactor < 1 then
-		fc.slowFactor = math.min(1, fc.slowFactor + dt * 0.55)
-	end
-
-	return fc.accel * jitter * fc.slowFactor
-end
 
 
 
@@ -1231,7 +1178,6 @@ local TP_POINTS = {
 -- 高频连发也会让服务端位移校验判定异常，表现为被踢/闪退。
 -- [防闪退] 前向声明：teleportTo 需要引用这些后面才定义的对象
 local PlayerConfig, PlayerRuntime, updatePlayerQuick
-local FlyCamouflage
 
 local function teleportTo(pos)
 	-- [照抄圣奥里] 直接 CFrame，不 PivotTo、不通知服务端
@@ -2852,7 +2798,6 @@ local function stopPlayerFly()
 			root.AssemblyLinearVelocity = Vector3.new(v.X, 0, v.Z)
 		end)
 	end
-	pcall(FlyCamouflage_Reset)
 	updatePlayerQuick()
 end
 
@@ -2865,10 +2810,6 @@ local function startWarpFly()
 	end
 	PlayerConfig.flyEnabled = true
 	hum.AutoRotate = false
-	-- [修复] Climbing 状态只在进入飞行时设置一次，不要每帧重复 ChangeState
-	pcall(function()
-		hum:ChangeState(Enum.HumanoidStateType.Climbing)
-	end)
 	PlayerRuntime.flyConn = RunService.RenderStepped:Connect(function(dt)
 		if not PlayerConfig.flyEnabled or PlayerConfig.flyMode ~= "传送" then
 			return
@@ -2886,33 +2827,11 @@ local function startWarpFly()
 		elseif UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then
 			vertical = - 1
 		end
-		dt = math.clamp(tonumber(dt) or 0, 0, 0.05)
-		-- [性能] 只创建一个临时 Vector3，重复使用（原代码每帧建 3 个）
-		local dirVec = direction + Vector3.new(0, vertical, 0)
-		local moving = dirVec.Magnitude > 0.01
-		local wantSpeed = moving and PlayerConfig.flySpeed or 0
-		local realSpeed = FlyCamouflage_Compute(wantSpeed, dt)
-		local delta = dirVec * realSpeed * dt
-		-- 单帧最多移动 20 格，避免卡顿帧直接产生超远瞬移
-		if delta.Magnitude > 20 then
-			delta = delta.Unit * 20
-		end
-		-- [防闪退] 角色重生/销毁瞬间对失效实例写 CFrame 会 native 崩溃
-		-- [关键] 不能在回调内直接 stopPlayerFly()——它会断开当前正在执行的连接，
-		-- 部分执行器上会因此崩溃。改为延迟到下一帧再停。
-		if currentRoot.Parent == nil then
-			task.defer(function()
-				pcall(stopPlayerFly)
-			end)
-			return
-		end
-		pcall(function()
-			currentRoot.CFrame = currentRoot.CFrame + delta
-			currentRoot.AssemblyLinearVelocity = Vector3.zero
-			currentRoot.AssemblyAngularVelocity = Vector3.zero
-		end)
-		-- [修复] 不再每帧 ChangeState：Climbing 只在进入飞行时设一次，
-		-- 每帧重复设置会与引擎状态机冲突，且退出时更难恢复
+		local delta = (direction + Vector3.new(0, vertical, 0)) * PlayerConfig.flySpeed * dt
+		currentRoot.CFrame = currentRoot.CFrame + delta
+		currentRoot.AssemblyLinearVelocity = Vector3.zero
+		currentRoot.AssemblyAngularVelocity = Vector3.zero
+		currentHum:ChangeState(Enum.HumanoidStateType.Climbing)
 	end)
 	updatePlayerQuick()
 end
@@ -2925,15 +2844,15 @@ local function startPhysicalFly()
 	end
 	PlayerConfig.flyEnabled = true
 		local bv = Instance.new("BodyVelocity")
-	bv.Name = "BV4384"
-	bv.MaxForce = Vector3.new(1e6, 1e6, 1e6)
+	bv.Name = "PYPlayerFlyVelocity"
+	bv.MaxForce = Vector3.new(9e9, 9e9, 9e9)
 	bv.Velocity = Vector3.zero
 	bv.Parent = root
 	PlayerRuntime.bodyVelocity = bv
 	local bg = Instance.new("BodyGyro")
-	bg.Name = "BG7834"
-	bg.MaxTorque = Vector3.new(1e6, 1e6, 1e6)
-	bg.P = 1e4
+	bg.Name = "PYPlayerFlyGyro"
+	bg.MaxTorque = Vector3.new(9e9, 9e9, 9e9)
+	bg.P = 9e4
 	bg.Parent = root
 	PlayerRuntime.bodyGyro = bg
 	hum.PlatformStand = true
@@ -2956,17 +2875,8 @@ local function startPhysicalFly()
 			elseif UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then
 				vertical = - 1
 			end
-			-- [防闪退] 角色重生后 bodyVelocity 挂在旧角色上，写它会 native 崩溃
-			if PlayerRuntime.bodyVelocity.Parent == nil or PlayerRuntime.bodyGyro.Parent == nil then
-				task.defer(function()
-					pcall(stopPlayerFly)
-				end)
-				return
-			end
-			pcall(function()
-				PlayerRuntime.bodyVelocity.Velocity = (direction + Vector3.new(0, vertical, 0)) * PlayerConfig.flySpeed
-				PlayerRuntime.bodyGyro.CFrame = cam.CFrame
-			end)
+			PlayerRuntime.bodyVelocity.Velocity = (direction + Vector3.new(0, vertical, 0)) * PlayerConfig.flySpeed
+			PlayerRuntime.bodyGyro.CFrame = cam.CFrame
 		end
 	end)
 	updatePlayerQuick()
@@ -3152,8 +3062,32 @@ local VehicleFly = {
 	bg = nil,
 	conn = nil
 }
--- [已移除] getSpeedLimitAtPos hook：speedLimitEnabled 永远为 false，纯多余且会破坏 Algorithms 模块
--- 症状：Vehicle:390 invokeServerTraffic 'enterVehicle' failed: attempt to call a nil value
+-- [照抄圣奥里] 限速绕过：hook getSpeedLimitAtPos 返回 9999
+-- 圣奥里原版做法；用 pcall 保护 + rawset 绕 readonly，失败不影响游戏
+local speedLimitBypass = false
+local _origGetSpeedLimit = nil
+local function setSpeedLimitBypass(enabled)
+	speedLimitBypass = enabled
+	pcall(function()
+		local modules = ReplicatedStorage:FindFirstChild("Modules")
+		local alg = modules and modules:FindFirstChild("Algorithms")
+		if not alg then return end
+		if _origGetSpeedLimit == nil then
+			local okM, m = pcall(require, alg)
+			if okM and type(m) == "table" and rawget(m, "getSpeedLimitAtPos") then
+				_origGetSpeedLimit = rawget(m, "getSpeedLimitAtPos")
+				pcall(function()
+					rawset(m, "getSpeedLimitAtPos", function(...)
+						if speedLimitBypass then
+							return 9999
+						end
+						return _origGetSpeedLimit(...)
+					end)
+				end)
+			end
+		end
+	end)
+end
 function __buildUI()
 	if mainWindow then
 		pcall(function()
@@ -4029,10 +3963,17 @@ function __buildUI()
 		end
 	})	PlayerTab:Slider({
 		Title = "飞行速度",
-		Value = { Min = 10, Max = 120, Default = 60 },
+		Value = { Min = 10, Max = 500, Default = 60 },
 		Step = 1,
 		Callback = function(v)
 			PlayerConfig.flySpeed = v
+		end
+	})
+	PlayerTab:Toggle({
+		Title = "绕过限速检测",
+		Default = false,
+		Callback = function(v)
+			setSpeedLimitBypass(v)
 		end
 	})
 	PlayerTab:Divider()
