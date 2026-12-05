@@ -1176,19 +1176,25 @@ pcall(function()
 	local Ragdoll = require(ReplicatedStorage.Modules.Ragdoll)
 	originalRagdollActivate = Ragdoll.activate
 	originalRagdollActivateServer = Ragdoll.activateServer
-	Ragdoll.activate = function(character, enable, duration, ...)
-		if State.noRagdoll and enable then
-			return
-		end
-		return originalRagdollActivate(character, enable, duration, ...)
-	end
-	if originalRagdollActivateServer then
-		Ragdoll.activateServer = function(character, enable, duration, ...)
+	-- [关键修复] require() 返回的模块表是 readonly，直接赋值会报错
+	-- 用 pcall 保护，失败就跳过（防布娃娃功能失效，但不影响其他功能）
+	pcall(function()
+		Ragdoll.activate = function(character, enable, duration, ...)
 			if State.noRagdoll and enable then
 				return
 			end
-			return originalRagdollActivateServer(character, enable, duration, ...)
+			return originalRagdollActivate(character, enable, duration, ...)
 		end
+	end)
+	if originalRagdollActivateServer then
+		pcall(function()
+			Ragdoll.activateServer = function(character, enable, duration, ...)
+				if State.noRagdoll and enable then
+					return
+				end
+				return originalRagdollActivateServer(character, enable, duration, ...)
+			end
+		end)
 	end
 end)
 local oldDamageNamecall
