@@ -18868,12 +18868,6 @@ safe("w",function() return sec_T2:AddToggle{"快速射击",false,function(value)
             restoreAll()
         end
     end} end)
-safe("w",function() return   end)
-safe("w",function() return   end)
-safe("w",function() return   end)
-safe("w",function() return   end)
-safe("w",function() return   end)
-safe("w",function() return   end)
 end
 do
     local tab_T3 = safe("tab",function() return Window:AddTab{"刷钱","grid"} end)
@@ -19557,12 +19551,6 @@ task.spawn(function()
         if not ok then task.wait(1) end
     end
 end)
-safe("w",function() return   end)
-safe("w",function() return   end)
-safe("w",function() return   end)
-safe("w",function() return   end)
-safe("w",function() return   end)
-safe("w",function() return   end)
 end
 do
     local tab_T4 = safe("tab",function() return Window:AddTab{"战斗","grid"} end)
@@ -21303,8 +21291,7 @@ run(function()
         end} end)
 end)
 
-    safe("w",function() return   end)
-run = function(func) func() end
+    run = function(func) func() end
 run(function()
     local Players           = game:GetService("Players")
     local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -22840,12 +22827,6 @@ safe("w",function() return sec_T9:AddToggle{"穿墙",false,function(state)
             end
         end
 end} end)
-safe("w",function() return   end)
-safe("w",function() return   end)
-safe("w",function() return   end)
-safe("w",function() return   end)
-safe("w",function() return   end)
-safe("w",function() return   end)
 end
 do
     local tab_T10 = safe("tab",function() return Window:AddTab{"互动","grid"} end)
@@ -23633,12 +23614,6 @@ run(function()
             end
         end} end)
 end)
-safe("w",function() return   end)
-safe("w",function() return   end)
-safe("w",function() return   end)
-safe("w",function() return   end)
-safe("w",function() return   end)
-safe("w",function() return   end)
 end
 do
     local tab_T13 = safe("tab",function() return Window:AddTab{"飞车","grid"} end)
@@ -24925,8 +24900,7 @@ run(function()
     end} end)
 end)
 
-    safe("w",function() return   end)
-
+    
 local run = function(func) func() end
 
 run(function()
@@ -25339,7 +25313,6 @@ run(function()
         end} end)
 end)
 
-safe("w",function() return   end)
 
 local run = function(func) func() end
 
@@ -25748,12 +25721,6 @@ run(function()
     safe("w",function() return sec_T14:AddDropdown{Name="追踪线起点",Options={"屏幕底部", "屏幕中心", "屏幕顶部"},Default="屏幕底部",Multi=false,Callback=function(Value) tracerOrigin = Value end} end)
 end)
 
-safe("w",function() return   end)
-safe("w",function() return   end)
-safe("w",function() return   end)
-safe("w",function() return   end)
-safe("w",function() return   end)
-safe("w",function() return   end)
 end
 do
     local tab_T15 = safe("tab",function() return Window:AddTab{"传送","grid"} end)
@@ -26203,8 +26170,7 @@ run(function()
         end} end)
 
     safe("w",function() return sec_T15:AddButton{"刷新玩家列表","",RefreshPlayerList} end)
-    safe("w",function() return   end)
-end)
+    end)
 
 run(function()
     local teleportData = {
@@ -26607,20 +26573,13 @@ safe("w",function() return sec_T16:AddToggle{"锁定平民",false,function(state
     if state then RageConfig.policeLock = false end
 end} end)
 safe("w",function() return sec_T16:AddToggle{"弹道显示",false,function(state) RageConfig.beam = state end} end)
-safe("w",function() return   end)
-safe("w",function() return   end)
-safe("w",function() return   end)
-safe("w",function() return   end)
-safe("w",function() return   end)
-safe("w",function() return   end)
 
 end
 do
     local tab_T17 = safe("tab",function() return Window:AddTab{"商店","grid"} end)
     local sec_T17 = tab_T17 and safe("sec",function() return tab_T17:AddSection("商店") end)
     local ShopTab = sec_T17 or ({})
-    safe("w",function() return   end)
-    safe("w",function() return sec_T17:AddDropdown{Name="黑市物品 (多选)",Options={"解密电路","撬锁装置","入侵工具","C4","绿色USB","工作人员涂鸦"},Default={},Multi=false,Callback=function(selected) end} end)
+        safe("w",function() return sec_T17:AddDropdown{Name="黑市物品 (多选)",Options={"解密电路","撬锁装置","入侵工具","C4","绿色USB","工作人员涂鸦"},Default={},Multi=false,Callback=function(selected) end} end)
     safe("w",function() return sec_T17:AddButton{"购买选中黑市物品","",function()
         local selected = BlackMarketDropdown.Value
         if not selected or #selected == 0 then return end
@@ -26644,8 +26603,7 @@ do
             end
         end
     end} end)
-    safe("w",function() return   end)
-    local Weapons = {
+        local Weapons = {
         {Name="刀 (Knife)", Folder="1", Child="Knife"},
         {Name="战斧 (Battle Axe)", Folder="2", Child="Battle Axe"},
         {Name="蝙蝠 (Bat)", Folder="3", Child="Bat"},
@@ -26692,7 +26650,6 @@ do
 local tab_T18 = safe("tab",function() return Window:AddTab{"防护","grid"} end)
 local sec_T18 = tab_T18 and safe("sec",function() return tab_T18:AddSection("防护") end)
 local GuardTab = sec_T18 or ({})
-safe("w",function() return   end)
 
 run = function(func) func() end
 run(function()
@@ -27025,8 +26982,7 @@ run(function()
             end
     end} end)
 end)
-    safe("w",function() return   end)
-run = function(func) func() end
+    run = function(func) func() end
 run(function()
     local antiCollisionStallEnabled = false
     local gameRulesTable = nil
@@ -27209,8 +27165,7 @@ run(function()
         end
     end)
 end)
-    safe("w",function() return   end)
-run = function(func) func() end
+    run = function(func) func() end
 run(function()
     local trafficLightEnabled    = false
     local trafficLightConnection = nil
@@ -27275,12 +27230,6 @@ run(function()
             end
     end} end)
 end)
-safe("w",function() return   end)
-safe("w",function() return   end)
-safe("w",function() return   end)
-safe("w",function() return   end)
-safe("w",function() return   end)
-safe("w",function() return   end)
 end
 do
     local tab_T19 = safe("tab",function() return Window:AddTab{"视觉","grid"} end)
@@ -27498,12 +27447,6 @@ end)
 safe("w",function() return sec_T19:AddToggle{"无阴影",false,function(Value)
         Lighting.GlobalShadows = not Value
     end} end)
-safe("w",function() return   end)
-safe("w",function() return   end)
-safe("w",function() return   end)
-safe("w",function() return   end)
-safe("w",function() return   end)
-safe("w",function() return   end)
 
 end
 do
@@ -27511,8 +27454,7 @@ do
   local sec_T20 = tab_T20 and safe("sec",function() return tab_T20:AddSection("破胎") end)
   local pt = sec_T20 or ({})
 
-    safe("w",function() return   end)
-
+    
 run = function(func) func() end
 
 run(function()
@@ -27804,8 +27746,7 @@ run(function()
     end} end)
 end)
 
-    safe("w",function() return   end)
-
+    
 local run = function(func) func() end
 
 run(function()
@@ -28907,7 +28848,6 @@ run(function()
             restoreSelf()
         end} end)
 end)
-safe("w",function() return   end)
 local FPSModule = {
     CurrentFPS = 60,
     DefaultFPS = 60,
@@ -29130,7 +29070,6 @@ game:GetService("Players").LocalPlayer.OnTeleport:Connect(function()
     FPSModule.LastTime = nil
     FPSModule.FPSCount = 0
 end)
-safe("w",function() return   end)
 run = function(func) func() end
 run(function()
     local RunService = game:GetService("RunService")
@@ -29350,12 +29289,6 @@ run(function()
         end
     end)
 end)
-safe("w",function() return   end)
-safe("w",function() return   end)
-safe("w",function() return   end)
-safe("w",function() return   end)
-safe("w",function() return   end)
-safe("w",function() return   end)
 local run = function(func) func() end
 
 run(function()
